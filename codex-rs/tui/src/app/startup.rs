@@ -1132,6 +1132,8 @@ See the Codex keymap documentation for supported actions and examples."
 
         let agents_overview =
             agents_overview::AgentsOverviewState::new(local_settings.tui.agents_overview_grouping);
+        let yolo_mode = YoloMode::default();
+
         let mut app = Self {
             statusline_picker: None,
             statusline_metrics,
@@ -1224,6 +1226,7 @@ See the Codex keymap documentation for supported actions and examples."
             last_subagent_backfill_attempt: None,
             primary_session_configured: None,
             pending_primary_events: VecDeque::new(),
+            yolo_mode,
             dynamic_tool_status_updates,
             pending_startup_thread_start,
             pending_server_version_notice: if pending_startup_thread_start {
@@ -1286,6 +1289,7 @@ See the Codex keymap documentation for supported actions and examples."
         for session in &other_backends {
             app.backend_registry.connect(session);
         }
+        app.refresh_yolo_status();
         if start_in_agents_overview {
             app.open_agents_overview(&app_server);
         } else {
@@ -1298,6 +1302,7 @@ See the Codex keymap documentation for supported actions and examples."
         let initial_session_started_at = Instant::now();
         if let Some(started) = initial_started_thread {
             let thread_id = started.session.thread_id;
+            app.observe_started_thread_full_access(&started);
             app.chat_widget
                 .set_task_mentions_enabled(started.task_tools_available);
             if started.blocks_direct_input {

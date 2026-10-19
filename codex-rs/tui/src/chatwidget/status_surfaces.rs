@@ -847,10 +847,14 @@ impl ChatWidget {
                 }),
             StatusLineItem::Status => Some(self.run_state_status_text()),
             StatusLineItem::Permissions => Some(
-                self.confirmed_permissions
-                    .as_deref()
-                    .map(permissions_display)
-                    .unwrap_or_else(|| "Permissions unknown".into()),
+                if self.yolo_status.is_some() {
+                    "Full Access".into()
+                } else {
+                    self.confirmed_permissions
+                        .as_deref()
+                        .map(permissions_display)
+                        .unwrap_or_else(|| "Permissions unknown".into())
+                },
             ),
             StatusLineItem::ApprovalMode => Some(
                 self.confirmed_permissions
@@ -858,6 +862,7 @@ impl ChatWidget {
                     .map(ConfirmedPermissions::approval_label)
                     .unwrap_or_else(|| "Approval mode unknown".into()),
             ),
+            StatusLineItem::YoloMode => self.yolo_status.clone(),
             StatusLineItem::UsedTokens => {
                 let usage = self.status_line_total_usage();
                 let total = usage.blended_total();
@@ -963,6 +968,7 @@ impl ChatWidget {
             StatusSurfacePreviewItem::BranchChanges => StatusLineItem::BranchChanges,
             StatusSurfacePreviewItem::Permissions => StatusLineItem::Permissions,
             StatusSurfacePreviewItem::ApprovalMode => StatusLineItem::ApprovalMode,
+            StatusSurfacePreviewItem::YoloMode => StatusLineItem::YoloMode,
             StatusSurfacePreviewItem::ContextRemaining => StatusLineItem::ContextRemaining,
             StatusSurfacePreviewItem::ContextUsed => StatusLineItem::ContextUsed,
             StatusSurfacePreviewItem::FiveHourLimit => StatusLineItem::FiveHourLimit,
