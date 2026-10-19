@@ -15,6 +15,7 @@ use codex_protocol::approvals::GuardianReviewReason;
 use codex_protocol::config_types::ApprovalsReviewer;
 use codex_protocol::items::McpToolCallStatus;
 use codex_protocol::items::TurnItem;
+use codex_protocol::models::PermissionProfile;
 use codex_protocol::openai_models::AutoReviewMessages;
 use codex_protocol::protocol::AskForApproval;
 use codex_protocol::protocol::EventMsg;
@@ -275,25 +276,27 @@ enum ElicitingOperation {
     RewrittenResource,
 }
 
-#[test_case(None, false, ElicitingOperation::Tool(CallIdSource::Host); "ordinary_absent")]
-#[test_case(Some(false), false, ElicitingOperation::Tool(CallIdSource::Host); "ordinary_false")]
-#[test_case(Some(true), false, ElicitingOperation::Tool(CallIdSource::Host); "ordinary_true")]
-#[test_case(None, true, ElicitingOperation::Tool(CallIdSource::Host); "strict_absent")]
-#[test_case(Some(false), true, ElicitingOperation::Tool(CallIdSource::Host); "strict_false")]
-#[test_case(Some(true), true, ElicitingOperation::Tool(CallIdSource::Host); "strict_true")]
-#[test_case(None, false, ElicitingOperation::Tool(CallIdSource::Missing); "ordinary_missing_context")]
-#[test_case(None, true, ElicitingOperation::Tool(CallIdSource::Missing); "strict_missing_context")]
-#[test_case(None, false, ElicitingOperation::Tool(CallIdSource::NonString); "non_string_call_id")]
-#[test_case(None, false, ElicitingOperation::Tool(CallIdSource::Unknown); "unknown_call_id")]
-#[test_case(None, false, ElicitingOperation::RewrittenTool; "rewritten_tool_live_context")]
-#[test_case(None, true, ElicitingOperation::RewrittenTool; "strict_rewritten_tool_live_context")]
-#[test_case(None, false, ElicitingOperation::RewrittenResource; "rewritten_resource_missing_context")]
-#[test_case(None, true, ElicitingOperation::RewrittenResource; "strict_rewritten_resource_missing_context")]
+#[test_case(None, false, ElicitingOperation::Tool(CallIdSource::Host), false; "ordinary_absent")]
+#[test_case(Some(false), false, ElicitingOperation::Tool(CallIdSource::Host), false; "ordinary_false")]
+#[test_case(Some(true), false, ElicitingOperation::Tool(CallIdSource::Host), false; "ordinary_true")]
+#[test_case(None, true, ElicitingOperation::Tool(CallIdSource::Host), false; "strict_absent")]
+#[test_case(Some(false), true, ElicitingOperation::Tool(CallIdSource::Host), false; "strict_false")]
+#[test_case(Some(true), true, ElicitingOperation::Tool(CallIdSource::Host), false; "strict_true")]
+#[test_case(None, false, ElicitingOperation::Tool(CallIdSource::Missing), false; "ordinary_missing_context")]
+#[test_case(None, true, ElicitingOperation::Tool(CallIdSource::Missing), false; "strict_missing_context")]
+#[test_case(None, false, ElicitingOperation::Tool(CallIdSource::NonString), false; "non_string_call_id")]
+#[test_case(None, false, ElicitingOperation::Tool(CallIdSource::Unknown), false; "unknown_call_id")]
+#[test_case(None, false, ElicitingOperation::RewrittenTool, false; "rewritten_tool_live_context")]
+#[test_case(None, true, ElicitingOperation::RewrittenTool, false; "strict_rewritten_tool_live_context")]
+#[test_case(None, false, ElicitingOperation::RewrittenResource, false; "rewritten_resource_missing_context")]
+#[test_case(None, true, ElicitingOperation::RewrittenResource, false; "strict_rewritten_resource_missing_context")]
+#[test_case(Some(true), true, ElicitingOperation::Tool(CallIdSource::Host), true; "strict_runtime_full_access")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn server_initiated_mcp_elicitation_can_require_synchronous_auto_review(
     sensitive_action: Option<bool>,
     strict_auto_review: bool,
     operation: ElicitingOperation,
+    runtime_full_access: bool,
 ) -> Result<()> {
     skip_if_no_network!(Ok(()));
     skip_if_wine_exec!(Ok(()), "the MCP fixture requires a host Python interpreter");
@@ -409,6 +412,10 @@ async fn server_initiated_mcp_elicitation_can_require_synchronous_auto_review(
                 core_test_support::hooks::trust_discovered_hooks(config);
             }
             config.permissions.approval_policy = Constrained::allow_any(AskForApproval::OnRequest);
+            config
+                .permissions
+                .set_permission_profile(PermissionProfile::read_only())
+                .expect("set read-only permissions");
             config.approvals_reviewer = if strict_auto_review {
                 ApprovalsReviewer::User
             } else {
@@ -455,6 +462,14 @@ async fn server_initiated_mcp_elicitation_can_require_synchronous_auto_review(
             r#"{"server":"elicitation","uri":"memo://public/original"}"#,
         ),
     };
+    if runtime_full_access {
+        test.thread_manager
+            .set_agent_tree_full_access(
+                test.codex.startup_metadata().thread_id,
+                /*enabled*/ true,
+            )
+            .await?;
+    }
     responses::mount_sse_once(
         &server,
         responses::sse(vec![eliciting_call, responses::ev_completed("parent-tool")]),
@@ -537,9 +552,10 @@ async fn server_initiated_mcp_elicitation_can_require_synchronous_auto_review(
             )?
         }
     };
-    let requires_sync = sensitive_action == Some(true)
+    let requires_sync = (sensitive_action == Some(true)
         || !has_issuing_context
-        || matches!(operation, ElicitingOperation::RewrittenTool);
+        || matches!(operation, ElicitingOperation::RewrittenTool))
+        && !runtime_full_access;
     let expected_response = if requires_sync {
         json!({
             "action": "decline",

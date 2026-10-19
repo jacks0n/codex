@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::sync::atomic::Ordering;
 
 use crate::agents_md::LoadedAgentsMd;
 use crate::config::TokenBudgetConfig;
@@ -25,6 +26,7 @@ use codex_protocol::config_types::ModeKind;
 use codex_protocol::items::ModelInvocationContext;
 use codex_protocol::openai_models::PersistentTurnBudget;
 use codex_protocol::openai_models::ReasoningEffort;
+use codex_protocol::protocol::AskForApproval;
 use codex_protocol::protocol::TurnContextItem;
 use tokio_util::sync::CancellationToken;
 
@@ -154,5 +156,18 @@ impl StepContext {
                 .effective_reasoning_effort()
                 .map(|effort| effort.to_string()),
         }
+    }
+
+    pub(crate) fn approval_policy(&self) -> AskForApproval {
+        self.turn
+            .effective_approval_policy(self.settings.approval_policy())
+    }
+
+    pub(crate) fn with_runtime_permissions(&self) -> Self {
+        let mut context = self.clone();
+        if self.turn.runtime_full_access.load(Ordering::Acquire) {
+            context.environments = context.environments.with_full_access();
+        }
+        context
     }
 }
