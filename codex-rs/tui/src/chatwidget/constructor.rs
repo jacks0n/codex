@@ -182,6 +182,7 @@ impl ChatWidget {
             transcript: TranscriptState::new(active_cell),
             raw_output_mode: local_settings.tui.raw_output_mode,
             needs_config_rebuild: false,
+            yolo_status: None,
             config,
             local_settings,
             config_panel_tui,
