@@ -284,12 +284,13 @@ impl ExecCommandHandler {
         let hook_command = prepared.hook_command.clone();
         let tool_cwd =
             (!prepared.turn_environment.environment().is_remote()).then(|| prepared.cwd.clone());
+        let network = context
+            .step_context
+            .turn
+            .network_for_environment(&prepared.turn_environment)
+            .cloned();
         let request = ExecCommandRequest {
-            network: context
-                .step_context
-                .turn
-                .network_for(prepared.turn_environment.permission_profile())
-                .cloned(),
+            network,
             prepared,
             process_id,
         };
