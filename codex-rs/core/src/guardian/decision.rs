@@ -152,7 +152,7 @@ pub(crate) fn decide_approval(
                     .is_err()
             });
         let full_access = context.environments().has_full_access(
-            context.approval_policy,
+            context.approval_policy(),
             &turn.config.permissions.effective_permission_profile(),
         );
         let attached_reviewer = if may_have_full_access && !full_access {
@@ -209,7 +209,7 @@ pub(crate) fn decide_approval(
             thread_store: &session.services.thread_extension_data,
             turn_store: &turn.extension_data,
             category: request.category,
-            approval_policy: context.approval_policy,
+            approval_policy: context.approval_policy(),
             approvals_reviewer: context.approvals_reviewer,
             require_guardian,
             require_synchronous_review,
