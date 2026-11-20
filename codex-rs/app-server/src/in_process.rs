@@ -147,6 +147,7 @@ fn server_notification_requires_delivery(
             | ServerNotification::TurnCompleted(_)
             | ServerNotification::ThreadQueueChanged(_)
             | ServerNotification::ThreadSettingsUpdated(_)
+            | ServerNotification::ThreadFullAccessUpdated(_)
             | ServerNotification::ThreadAttachmentUpdated(_)
             | ServerNotification::ExternalAgentConfigImportCompleted(_)
             | ServerNotification::ItemCompleted(ItemCompletedNotification {
@@ -1254,6 +1255,22 @@ mod tests {
             assert!(!server_notification_requires_delivery(
                 "test",
                 &notification
+
+            ));
+        }
+    }
+
+    #[test]
+    fn full_access_updates_require_delivery() {
+        for enabled in [false, true] {
+            assert!(server_notification_requires_delivery(
+                "test",
+                &ServerNotification::ThreadFullAccessUpdated(
+                    codex_app_server_protocol::ThreadFullAccessUpdatedNotification {
+                        thread_id: "thread-1".to_string(),
+                        enabled,
+                    },
+                )
             ));
         }
         assert!(server_notification_requires_delivery(

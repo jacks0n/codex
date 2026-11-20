@@ -2653,6 +2653,7 @@ async fn fresh_session_saves_input_restored_by_a_queued_interrupt() -> Result<()
             turns: Vec::new(),
             blocks_direct_input: false,
             task_tools_available: false,
+            runtime_full_access: Some(false),
         },
         config: app.config.clone(),
         local_settings: app.local_settings.clone(),

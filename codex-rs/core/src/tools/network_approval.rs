@@ -857,7 +857,7 @@ impl NetworkApprovalService {
             review_environments,
             reviewed_action_root_turn_id,
         );
-        if !allows_network_approval_flow(review_context.approval_policy) {
+        if !allows_network_approval_flow(review_context.approval_policy()) {
             if let Some(owner_call) = owner_call.as_ref() {
                 self.record_call_outcome(&owner_call.registration_id, policy_denial_message);
             }
