@@ -1392,7 +1392,7 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
             config.mcp_servers.set(mcp_servers).unwrap();
         });
     let test = builder.build_with_remote_and_local_env(&server).await?;
-    wait_for_mcp_server(&test.codex, "node_repl").await?;
+    // The warm catalog lets the optional server start on its first tool call.
     let barrier = r#"await tools.test_sync_tool({barrier: {
         id: "elicitation-origin", participants: 2, timeout_ms: 60000
     }});"#;
