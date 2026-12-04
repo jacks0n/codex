@@ -1088,7 +1088,7 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
     let thread = test.thread_manager.start_thread(options).await?;
     test.codex.shutdown_and_wait().await?;
     test.codex = thread.thread;
-    wait_for_mcp_server(&test.codex, "node_repl").await?;
+    // The warm catalog lets the optional server start on its first tool call.
     let barrier = r#"await tools.test_sync_tool({barrier: {
         id: "elicitation-origin", participants: 2, timeout_ms: 60000
     }});"#;
