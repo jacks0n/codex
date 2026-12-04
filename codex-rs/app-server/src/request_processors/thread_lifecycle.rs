@@ -6,6 +6,7 @@ use crate::extensions::send_thread_warning;
 use crate::thread_state::ListenerStateCandidate;
 use codex_app_server_protocol::CommandExecutionStatus;
 use codex_app_server_protocol::McpToolCallStatus;
+use codex_app_server_protocol::ThreadFullAccessUpdatedNotification;
 use codex_app_server_protocol::ThreadItem;
 use codex_app_server_protocol::ThreadQueueChangedNotification;
 use codex_core::ThreadEvictionOutcome;
@@ -345,6 +346,10 @@ async fn start_listener(
 ) -> ListenerStartOutcome {
     let (cancel_tx, mut cancel_rx) = oneshot::channel();
     let (drained_tx, drained_rx) = watch::channel(false);
+    let mut full_access_updates = conversation.subscribe_runtime_full_access();
+    if conversation.runtime_full_access() {
+        full_access_updates.mark_changed();
+    }
     let config_snapshot = conversation.config_snapshot().await;
     let config = conversation.config().await;
     let environments = conversation.environment_selections().await;
@@ -550,6 +555,16 @@ async fn start_listener(
                     if let Err(error) = result {
                         warn!("thread resume replay task failed: {error}");
                     }
+                }
+                Ok(()) = full_access_updates.changed() => {
+                    outgoing_for_task
+                        .send_server_notification(ServerNotification::ThreadFullAccessUpdated(
+                            ThreadFullAccessUpdatedNotification {
+                                thread_id: conversation_id.to_string(),
+                                enabled: conversation.runtime_full_access(),
+                            },
+                        ))
+                        .await;
                 }
                 event = conversation.next_event() => {
                     let event = match event {

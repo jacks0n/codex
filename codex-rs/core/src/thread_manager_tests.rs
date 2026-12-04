@@ -809,16 +809,10 @@ async fn full_access_override_is_shared_with_existing_and_future_subagents(
         (true, true)
     );
 
-    let affected_threads = manager
+    manager
         .set_agent_tree_full_access(child.thread_id, /*enabled*/ false)
         .await
         .expect("disable Full Access through child");
-    assert_eq!(
-        affected_threads
-            .into_iter()
-            .collect::<std::collections::HashSet<_>>(),
-        std::collections::HashSet::from([root.thread_id, child.thread_id]),
-    );
     let root_restored_turn = root.thread.session.new_default_turn().await;
     let child_restored_turn = child_thread.session.new_default_turn().await;
     assert_eq!(

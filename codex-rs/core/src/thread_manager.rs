@@ -1446,17 +1446,23 @@ impl ThreadManager {
         .await
     }
 
-    /// Changes the Full Access override and returns the loaded threads sharing that runtime.
+    /// Changes the Full Access override shared by this agent tree.
     pub async fn set_agent_tree_full_access(
         &self,
         thread_id: ThreadId,
         enabled: bool,
-    ) -> CodexResult<Vec<ThreadId>> {
+    ) -> CodexResult<()> {
         let thread = self.get_thread(thread_id).await?;
-        if enabled {
-            if thread
-                .config()
-                .await
+        let validated_config = if enabled {
+            let config = thread.config().await;
+            if !crate::runtime_permissions::guardian_allows_full_access(
+                config.config_layer_stack.requirements(),
+            ) {
+                return Err(CodexErr::InvalidRequest(
+                    "Full Access is disallowed by managed Guardian requirements".to_string(),
+                ));
+            }
+            if config
                 .config_layer_stack
                 .requirements_toml()
                 .allowed_permission_profiles
@@ -1482,28 +1488,33 @@ impl ThreadManager {
                 })
                 .await
                 .map_err(|err| CodexErr::InvalidRequest(err.to_string()))?;
+            Some(config)
+        } else {
+            None
+        };
+        // A managed refresh must not publish between validation and setting the shared flag.
+        let registry = self.state.threads.state.read().await;
+        let binding = validated_config
+            .as_ref()
+            .and_then(|config| config.config_layer_stack.guardian_policy_binding())
+            .map(codex_config::CloudConfigBundleBinding::read);
+        if validated_config.as_ref().is_some_and(|config| {
+            registry.pending_guardian_refresh().is_some()
+                || config.guardian_policy_revision < registry.published_guardian_revision
+                || binding.as_ref().is_some_and(|guard| {
+                    guard.status != codex_config::CloudConfigBundleBindingStatus::Current
+                })
+        }) {
+            return Err(CodexErr::InvalidRequest(
+                "Managed Guardian policy is changing; retry Full Access after refresh".to_string(),
+            ));
         }
-        let full_access = thread
+        thread
             .session
             .services
             .local_agent_runtime
-            .runtime_full_access();
-        full_access.store(enabled, std::sync::atomic::Ordering::Release);
-        let threads = self.state.threads.read().await;
-        let mut affected = vec![thread_id];
-        affected.extend(threads.iter().filter_map(|(id, candidate)| {
-            (*id != thread_id
-                && Arc::ptr_eq(
-                    &full_access,
-                    &candidate
-                        .session
-                        .services
-                        .local_agent_runtime
-                        .runtime_full_access(),
-                ))
-            .then_some(*id)
-        }));
-        Ok(affected)
+            .set_runtime_full_access(enabled);
+        Ok(())
     }
 
     /// Starts a fresh internal session associated with an existing parent thread.

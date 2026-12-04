@@ -1444,6 +1444,13 @@ impl CodexThread {
             .load(std::sync::atomic::Ordering::Acquire)
     }
 
+    pub fn subscribe_runtime_full_access(&self) -> watch::Receiver<()> {
+        self.session
+            .services
+            .local_agent_runtime
+            .subscribe_runtime_full_access()
+    }
+
     /// Returns the active turn's reviewer, including live updates, or the thread default.
     pub async fn approvals_reviewer_for_turn(&self, turn_id: &str) -> ApprovalsReviewer {
         if let Some((turn, settings, _, _)) = self
