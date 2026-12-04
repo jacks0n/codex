@@ -55,7 +55,14 @@ impl Session {
             return ConfigRefreshOutcome::Rejected;
         }
         let mut config = current.as_ref().clone();
-        if config.apply_guardian_policy(snapshot).is_err() {
+        let applied = config.apply_guardian_policy(snapshot);
+        let requirements = config.config_layer_stack.requirements();
+        if !crate::runtime_permissions::guardian_allows_full_access(requirements) {
+            self.services
+                .local_agent_runtime
+                .set_runtime_full_access(false);
+        }
+        if applied.is_err() {
             return ConfigRefreshOutcome::Rejected;
         }
         let configuration = &state.session_configuration;
@@ -68,7 +75,6 @@ impl Session {
         let requested = config
             .requested_approvals_reviewer
             .unwrap_or(configuration.step_settings.approvals_reviewer);
-        let requirements = config.config_layer_stack.requirements();
         let resolved = crate::config::resolve_guardian_reviewer(requested, model, requirements);
         // Publish both restrictions even when they rule out the current model.
         let reviewer = resolved

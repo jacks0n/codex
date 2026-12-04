@@ -31,8 +31,10 @@ use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::sync::PoisonError;
 use std::sync::Weak;
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -230,6 +232,9 @@ pub(crate) struct LocalAgentRuntime {
     pub(super) agent_execution_limiter: Arc<AgentExecutionLimiter>,
     /// Session-scoped state shared by the root thread and every cloned sub-agent control handle.
     pub(crate) rollout_budget: Arc<RolloutBudget>,
+    /// Runtime-only Full Access override shared by the root and all descendants.
+    full_access: Arc<AtomicBool>,
+    full_access_updates: watch::Sender<()>,
     /// The user-selected root routing tier, shared by the entire agent tree.
     pub(super) root_service_tier: Arc<ArcSwapOption<String>>,
     /// Retains the root's opt-in instruction provider even when the root is unloaded.
@@ -261,6 +266,8 @@ impl LocalAgentRuntime {
             shutdown_state: Arc::default(),
             agent_execution_limiter: Arc::default(),
             rollout_budget: Arc::default(),
+            full_access: Arc::default(),
+            full_access_updates: watch::Sender::new(()),
             root_service_tier: Arc::new(ArcSwapOption::from(None)),
             shared_thread_instructions_provider: Arc::default(),
         };
@@ -550,6 +557,20 @@ impl LocalAgentRuntime {
             .filter(|thread| thread.is_running())
             .map(|thread| thread.session.services.rollout_thread_trace.clone())
             .unwrap_or_else(ThreadTraceContext::disabled)
+    }
+
+    pub(crate) fn runtime_full_access(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.full_access)
+    }
+
+    pub(crate) fn set_runtime_full_access(&self, enabled: bool) {
+        if self.full_access.swap(enabled, Ordering::AcqRel) != enabled {
+            self.full_access_updates.send_replace(());
+        }
+    }
+
+    pub(crate) fn subscribe_runtime_full_access(&self) -> watch::Receiver<()> {
+        self.full_access_updates.subscribe()
     }
 
     pub(crate) fn root_thread_instructions_provider(

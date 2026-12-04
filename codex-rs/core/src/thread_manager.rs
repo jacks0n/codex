@@ -86,12 +86,16 @@ use codex_model_provider_info::OPENAI_PROVIDER_ID;
 use codex_models_manager::manager::RefreshStrategy;
 use codex_models_manager::manager::SharedModelsManager;
 use codex_protocol::ThreadId;
+use codex_protocol::config_types::ApprovalsReviewer;
 use codex_protocol::config_types::CollaborationModeMask;
 use codex_protocol::error::CodexErr;
 use codex_protocol::error::Result as CodexResult;
 use codex_protocol::mcp::ClientMcpExtensions;
+use codex_protocol::models::BUILT_IN_PERMISSION_PROFILE_DANGER_FULL_ACCESS;
+use codex_protocol::models::PermissionProfile;
 use codex_protocol::openai_models::ModelInfo;
 use codex_protocol::openai_models::ModelPreset;
+use codex_protocol::protocol::AskForApproval;
 use codex_protocol::protocol::Event;
 use codex_protocol::protocol::EventMsg;
 use codex_protocol::protocol::InternalSessionSource;
@@ -1440,6 +1444,77 @@ impl ThreadManager {
             options, /*forked_from_thread_id*/ None, /*startup*/ None,
         ))
         .await
+    }
+
+    /// Changes the Full Access override shared by this agent tree.
+    pub async fn set_agent_tree_full_access(
+        &self,
+        thread_id: ThreadId,
+        enabled: bool,
+    ) -> CodexResult<()> {
+        let thread = self.get_thread(thread_id).await?;
+        let validated_config = if enabled {
+            let config = thread.config().await;
+            if !crate::runtime_permissions::guardian_allows_full_access(
+                config.config_layer_stack.requirements(),
+            ) {
+                return Err(CodexErr::InvalidRequest(
+                    "Full Access is disallowed by managed Guardian requirements".to_string(),
+                ));
+            }
+            if config
+                .config_layer_stack
+                .requirements_toml()
+                .allowed_permission_profiles
+                .as_ref()
+                .is_some_and(|profiles| {
+                    profiles
+                        .get(BUILT_IN_PERMISSION_PROFILE_DANGER_FULL_ACCESS)
+                        .copied()
+                        != Some(true)
+                })
+            {
+                return Err(CodexErr::InvalidRequest(
+                    "Full Access is disallowed by requirements.toml allowed_permission_profiles"
+                        .to_string(),
+                ));
+            }
+            thread
+                .preview_thread_settings_overrides(CodexThreadSettingsOverrides {
+                    approval_policy: Some(AskForApproval::Never),
+                    approvals_reviewer: Some(ApprovalsReviewer::User),
+                    permission_profile: Some(PermissionProfile::Disabled),
+                    ..Default::default()
+                })
+                .await
+                .map_err(|err| CodexErr::InvalidRequest(err.to_string()))?;
+            Some(config)
+        } else {
+            None
+        };
+        // A managed refresh must not publish between validation and setting the shared flag.
+        let registry = self.state.threads.state.read().await;
+        let binding = validated_config
+            .as_ref()
+            .and_then(|config| config.config_layer_stack.guardian_policy_binding())
+            .map(codex_config::CloudConfigBundleBinding::read);
+        if validated_config.as_ref().is_some_and(|config| {
+            registry.pending_guardian_refresh().is_some()
+                || config.guardian_policy_revision < registry.published_guardian_revision
+                || binding.as_ref().is_some_and(|guard| {
+                    guard.status != codex_config::CloudConfigBundleBindingStatus::Current
+                })
+        }) {
+            return Err(CodexErr::InvalidRequest(
+                "Managed Guardian policy is changing; retry Full Access after refresh".to_string(),
+            ));
+        }
+        thread
+            .session
+            .services
+            .local_agent_runtime
+            .set_runtime_full_access(enabled);
+        Ok(())
     }
 
     /// Starts a fresh internal session associated with an existing parent thread.

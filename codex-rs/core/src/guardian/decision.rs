@@ -64,7 +64,7 @@ pub(crate) fn decide_approval(
             .map(|reviewer| Arc::clone(reviewer.as_ref()).bind())
     };
     // Only Never can grant full access. Bind other requests before scheduling as usual.
-    let may_have_full_access = context.approval_policy == AskForApproval::Never;
+    let may_have_full_access = context.approval_policy() == AskForApproval::Never;
     let attached_reviewer = if may_have_full_access {
         None
     } else {
@@ -143,18 +143,19 @@ pub(crate) fn decide_approval(
         let model_requires_review = requirements.iter().flatten().any(|requirements| {
             requirements.auto_review_required_for_model(&context.model_info.slug)
         });
-        let require_guardian = options.require_guardian
-            || model_requires_review
+        let managed_requires_guardian = model_requires_review
             || requirements.iter().flatten().any(|requirements| {
                 requirements
                     .approvals_reviewer
                     .can_set(&ApprovalsReviewer::User)
                     .is_err()
             });
-        let full_access = context.environments().has_full_access(
-            context.approval_policy,
-            &turn.config.permissions.effective_permission_profile(),
-        );
+        let require_guardian = options.require_guardian || managed_requires_guardian;
+        let full_access = !managed_requires_guardian
+            && context.environments().has_full_access(
+                context.approval_policy(),
+                &turn.config.permissions.effective_permission_profile(),
+            );
         let attached_reviewer = if may_have_full_access && !full_access {
             bind_reviewer(&session)
         } else {
@@ -209,7 +210,7 @@ pub(crate) fn decide_approval(
             thread_store: &session.services.thread_extension_data,
             turn_store: &turn.extension_data,
             category: request.category,
-            approval_policy: context.approval_policy,
+            approval_policy: context.approval_policy(),
             approvals_reviewer: context.approvals_reviewer,
             require_guardian,
             require_synchronous_review,
