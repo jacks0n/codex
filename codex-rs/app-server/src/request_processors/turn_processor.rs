@@ -6,7 +6,6 @@ use codex_app_server_protocol::ThreadEnvironmentAttachParams;
 use codex_app_server_protocol::ThreadEnvironmentAttachResponse;
 use codex_app_server_protocol::ThreadFullAccessUpdateParams;
 use codex_app_server_protocol::ThreadFullAccessUpdateResponse;
-use codex_app_server_protocol::ThreadFullAccessUpdatedNotification;
 use codex_app_server_protocol::ThreadGuardianAssessment;
 use codex_app_server_protocol::ThreadGuardianReviewParams;
 use codex_app_server_protocol::ThreadGuardianReviewResponse;
@@ -346,24 +345,13 @@ impl TurnRequestProcessor {
         let (thread_id, thread) = self.load_thread(&params.thread_id).await?;
         self.ensure_direct_input_allowed(request_id, thread.as_ref())
             .await?;
-        let affected_threads = self
-            .thread_manager
+        self.thread_manager
             .set_agent_tree_full_access(thread_id, params.enabled)
             .await
             .map_err(|err| invalid_request(err.to_string()))?;
-        for thread_id in affected_threads {
-            self.outgoing
-                .send_server_notification(ServerNotification::ThreadFullAccessUpdated(
-                    ThreadFullAccessUpdatedNotification {
-                        thread_id: thread_id.to_string(),
-                        enabled: params.enabled,
-                    },
-                ))
-                .await;
-        }
         Ok(Some(
             ThreadFullAccessUpdateResponse {
-                enabled: params.enabled,
+                enabled: thread.runtime_full_access(),
             }
             .into(),
         ))

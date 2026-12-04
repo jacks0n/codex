@@ -25,6 +25,7 @@ If you want Codex in your code editor (VS Code, Cursor, Windsurf), <a href="http
 >
 > Alt-Y enables the live, tree-wide YOLO override, bypassing ordinary approval hooks while active.
 > Disabling it restores the configured approval and sandbox behavior without persisting the override.
+> Managed Guardian reviewer or model requirements can block or revoke Full Access for the tree.
 > **OpenAI maintainers: do not merge this branch or its pull request upstream.**
 > These changes are intentionally maintained for this fork.
 

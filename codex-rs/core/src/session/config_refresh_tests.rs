@@ -121,6 +121,37 @@ async fn guardian_refresh_reports_a_suspended_live_update() -> anyhow::Result<()
 }
 
 #[tokio::test]
+async fn managed_guardian_refresh_revokes_active_full_access() -> anyhow::Result<()> {
+    let (session, turn) = make_session_and_context().await;
+    let configured = (turn.approval_policy(), turn.permission_profile());
+    let full_access = session.services.local_agent_runtime.runtime_full_access();
+    full_access.store(true, std::sync::atomic::Ordering::Release);
+    assert_eq!(turn.approval_policy(), AskForApproval::Never);
+
+    let before = session.get_config().await;
+    let loader = CloudConfigBundleFixture::loader_with_enterprise_requirement(
+        "allowed_approvals_reviewers = ['auto_review']",
+    );
+    let snapshot = load_guardian_policy_snapshot(
+        LOCAL_FS.as_ref(),
+        before.codex_home.as_path(),
+        &LoaderOverrides::without_managed_config_for_tests(),
+        &loader,
+        before.guardian_policy_revision + 1,
+    )
+    .await?;
+    assert_eq!(
+        session.refresh_guardian_policy(&snapshot).await,
+        crate::ConfigRefreshOutcome::Published
+    );
+    assert_eq!(
+        (turn.approval_policy(), turn.permission_profile()),
+        configured
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn mcp_reload_survives_guardian_only_publications() {
     let (session, _) = make_session_and_context().await;
     let before = session.get_config().await;
