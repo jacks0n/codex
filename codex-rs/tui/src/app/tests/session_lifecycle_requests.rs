@@ -2283,6 +2283,7 @@ async fn cloud_startup_loss_holds_input_and_preserves_event_order() -> Result<()
                 turns: Vec::new(),
                 blocks_direct_input: false,
                 task_tools_available: false,
+                runtime_full_access: None,
             }),
         )
         .await?;
@@ -2384,6 +2385,7 @@ async fn cloud_startup_loss_holds_input_and_preserves_event_order() -> Result<()
                             turns: Vec::new(),
                             blocks_direct_input: false,
                             task_tools_available: false,
+                            runtime_full_access: None,
                         };
                         app.replace_chat_widget_with_app_server_thread(
                             &mut tui,

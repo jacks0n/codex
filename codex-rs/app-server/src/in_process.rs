@@ -1255,7 +1255,6 @@ mod tests {
             assert!(!server_notification_requires_delivery(
                 "test",
                 &notification
-
             ));
         }
     }

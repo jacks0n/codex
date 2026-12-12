@@ -557,7 +557,6 @@ impl App {
         session.worktree_source_config_builder = app_server.worktree_source_config_builder.clone();
         session.inherit_task_tool_capabilities(app_server);
         *app_server = session;
-        self.yolo_mode = Default::default();
         #[cfg(any(target_os = "windows", test))]
         let interrupted_windows_setup = self.windows_sandbox.pending_setup.take().is_some();
         #[cfg(any(target_os = "windows", test))]
@@ -590,6 +589,7 @@ impl App {
             self.cancel_agents_overview_refresh(owner);
         }
         let reconnecting = app_server.backend_id();
+        self.yolo_mode.clear_backend(reconnecting);
         self.threads.forget_parked_stores(reconnecting);
         let registry = &self.backend_registry;
         self.threads
@@ -844,7 +844,7 @@ impl App {
         }
         self.chat_widget.forget_inherited_quota_provider();
         self.chat_widget.statusline_disconnected = false;
-        self.chat_widget.refresh_status_line();
+        self.refresh_status_line();
         self.chat_widget.update_account_state(
             bootstrap.status_account_display,
             bootstrap.plan_type,

@@ -14,7 +14,6 @@ use tokio::sync::oneshot;
 use tokio::sync::watch;
 use tokio_util::task::AbortOnDropHandle;
 
-use crate::environment_selection::EnvironmentConfigOrigin;
 use crate::responses_metadata::AGENT_NAME_KEY;
 use crate::responses_metadata::CodexResponsesMetadata;
 use crate::responses_metadata::CodexResponsesRequestKind;
@@ -88,7 +87,7 @@ impl<'a> ExecutionMetadata<'a> {
         );
         // Sandbox labels describe the primary environment's turn-level permissions.
         let turn = &step_context.turn;
-        let environment = step_context.environments.primary();
+        let environment = step_context.environments.resolve_env(/*target*/ None).ok();
         let profile = environment.map_or_else(
             || turn.permission_profile(),
             |_| turn.permission_profile_for_environments(&step_context.environments),
@@ -106,12 +105,7 @@ impl<'a> ExecutionMetadata<'a> {
             TurnEnvironment::windows_sandbox_selection_for_turn_metadata,
         );
         let enforce_managed_network = environment.map_or_else(
-            || {
-                turn.network.is_some()
-                    && (!turn.runtime_full_access.load(Ordering::Acquire)
-                        || turn.initial_environments.primary_config_origin()
-                            == Some(EnvironmentConfigOrigin::Owner))
-            },
+            || turn.network_for(&profile).is_some(),
             |environment| turn.network_for_environment(environment).is_some(),
         ) && !matches!(profile, PermissionProfile::Disabled);
         metadata.sandbox_tags = Some(SandboxTags::new(

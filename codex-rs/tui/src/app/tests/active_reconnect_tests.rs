@@ -629,7 +629,7 @@ async fn reconnect_restores_history_permissions_and_resumes_unsent_input() -> Re
             test_thread_session(background, app.config.cwd.to_path_buf()),
             Vec::new(),
         );
-        app.active_thread_id = Some(background);
+        app.bind_thread_view(Some(background));
         app.replay_thread_snapshot(
             background_history.snapshot(),
             /*resume_restored_queue*/ false,

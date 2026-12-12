@@ -154,7 +154,8 @@ pub(crate) fn decide_approval(
             &turn.config.permissions.effective_permission_profile(),
         );
         let requires_encrypted_review = require_guardian && context.encrypted_mcp_call.is_some();
-        let full_access = has_full_access && !managed_requires_guardian && !requires_encrypted_review;
+        let full_access =
+            has_full_access && !managed_requires_guardian && !requires_encrypted_review;
         let attached_reviewer = if full_access {
             None
         } else {

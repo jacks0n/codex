@@ -846,16 +846,14 @@ impl ChatWidget {
                     }
                 }),
             StatusLineItem::Status => Some(self.run_state_status_text()),
-            StatusLineItem::Permissions => Some(
-                if self.yolo_status.is_some() {
-                    "Full Access".into()
-                } else {
-                    self.confirmed_permissions
-                        .as_deref()
-                        .map(permissions_display)
-                        .unwrap_or_else(|| "Permissions unknown".into())
-                },
-            ),
+            StatusLineItem::Permissions => Some(if self.yolo_status.is_some() {
+                "Full Access".into()
+            } else {
+                self.confirmed_permissions
+                    .as_deref()
+                    .map(permissions_display)
+                    .unwrap_or_else(|| "Permissions unknown".into())
+            }),
             StatusLineItem::ApprovalMode => Some(
                 self.confirmed_permissions
                     .as_deref()

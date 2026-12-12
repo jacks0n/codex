@@ -333,6 +333,7 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
                 turns: Vec::new(),
                 blocks_direct_input: false,
                 task_tools_available: false,
+                runtime_full_access: None,
             },
             config: app.config.clone(),
             local_settings: app.local_settings.clone(),

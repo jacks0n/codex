@@ -927,13 +927,12 @@ impl TurnContext {
         &self,
         environment: &TurnEnvironment,
     ) -> Option<&NetworkProxy> {
-        self.network.as_ref().filter(|_| {
-            !(self.runtime_full_access.load(Ordering::Acquire)
-                && environment.config_origin == EnvironmentConfigOrigin::Thread)
-                && Session::managed_network_proxy_active_for_permission_profile(
-                    environment.permission_profile(),
-                )
-        })
+        if self.runtime_full_access.load(Ordering::Acquire)
+            && environment.config_origin == EnvironmentConfigOrigin::Thread
+        {
+            return None;
+        }
+        self.network_for(environment.permission_profile())
     }
 
     /// Legacy: returns the frozen initial-turn reasoning effort, including the initial model default.

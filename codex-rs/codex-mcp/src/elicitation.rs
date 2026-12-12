@@ -534,6 +534,7 @@ impl ElicitationRequestManager {
                                 server_name: server_name.clone(),
                                 request_id: id.clone(),
                                 elicitation: elicitation.clone(),
+                                traceparent: traceparent.clone(),
                             },
                         )
                         .await
