@@ -2,11 +2,27 @@ use super::*;
 use codex_protocol::models::PermissionProfile;
 use pretty_assertions::assert_eq;
 
+fn confirmed_read_only_session(thread_id: ThreadId, cwd: PathBuf) -> ThreadSessionState {
+    let mut session = test_thread_session(thread_id, cwd);
+    session.approval_policy = AskForApproval::UnlessTrusted;
+    session.permission_profile = PermissionProfile::read_only();
+    session.confirmed_permissions = Some(Arc::new(crate::session_state::ConfirmedPermissions {
+        profile: session.permission_profile.clone(),
+        active: None,
+        policy: session.approval_policy,
+        reviewer: session.approvals_reviewer,
+        cwd: session.cwd.clone(),
+        roots: Vec::new(),
+    }));
+    session
+}
+
 #[tokio::test]
 async fn background_full_access_updates_do_not_mark_transcript_output() -> Result<()> {
     let mut app = make_test_app().await;
     let child = ThreadId::new();
-    app.thread_event_channels
+    app.threads
+        .thread_event_channels
         .insert(child, ThreadEventChannel::new(4));
     for enabled in [true, false] {
         app.enqueue_thread_notification(
@@ -20,7 +36,7 @@ async fn background_full_access_updates_do_not_mark_transcript_output() -> Resul
         )
         .await?;
         assert!(
-            !app.thread_event_channels[&child]
+            !app.threads.thread_event_channels[&child]
                 .store
                 .lock()
                 .await
@@ -41,7 +57,7 @@ async fn full_access_status_follows_configured_permissions_and_displayed_thread(
         ))?;
     let primary = ThreadId::new();
     app.primary_thread_id = Some(primary);
-    app.active_thread_id = Some(primary);
+    app.bind_thread_view(Some(primary));
     app.refresh_status_line();
     let configured_status = app.chat_widget.status_line_text();
     app.observe_full_access(primary, /*enabled*/ true);
@@ -65,20 +81,16 @@ async fn full_access_status_follows_configured_permissions_and_displayed_thread(
     app.refresh_yolo_status();
     let mut statuses = vec![app.chat_widget.status_line_text().unwrap_or_default()];
     let fork = ThreadId::new();
-    let session = ThreadSessionState {
-        approval_policy: AskForApproval::UnlessTrusted,
-        permission_profile: PermissionProfile::Disabled,
-        ..test_thread_session(primary, test_path_buf("/tmp/project"))
-    };
+    let session = confirmed_read_only_session(primary, test_path_buf("/tmp/project"));
     app.enqueue_primary_thread_session(session, Vec::new())
         .await?;
     statuses.push(app.chat_widget.status_line_text().unwrap_or_default());
     app.observe_full_access(primary, /*enabled*/ true);
     statuses.push(app.chat_widget.status_line_text().unwrap_or_default());
-    app.active_thread_id = Some(fork);
+    app.bind_thread_view(Some(fork));
     app.refresh_yolo_status();
     statuses.push(app.chat_widget.status_line_text().unwrap_or_default());
-    app.active_thread_id = Some(primary);
+    app.bind_thread_view(Some(primary));
     app.refresh_yolo_status();
     statuses.push(app.chat_widget.status_line_text().unwrap_or_default());
     app.observe_full_access(primary, /*enabled*/ false);
@@ -88,23 +100,23 @@ async fn full_access_status_follows_configured_permissions_and_displayed_thread(
     );
     app.observe_full_access(fork, /*enabled*/ true);
     statuses.push(app.chat_widget.status_line_text().unwrap_or_default());
-    app.active_thread_id = Some(fork);
+    app.bind_thread_view(Some(fork));
     app.refresh_yolo_status();
     statuses.push(app.chat_widget.status_line_text().unwrap_or_default());
-    app.active_thread_id = Some(primary);
+    app.bind_thread_view(Some(primary));
     app.refresh_yolo_status();
     statuses.push(app.chat_widget.status_line_text().unwrap_or_default());
     insta::assert_debug_snapshot!(statuses, @r###"
     [
         "Full Access",
-        "Custom permissions",
+        "Read Only",
         "Full Access",
-        "Custom permissions",
+        "Read Only",
         "Full Access",
-        "Custom permissions",
-        "Custom permissions",
+        "Read Only",
+        "Read Only",
         "Full Access",
-        "Custom permissions",
+        "Read Only",
     ]
     "###);
     Ok(())
@@ -122,11 +134,12 @@ async fn full_access_toggle_uses_primary_permissions_while_viewing_child() -> Re
     let primary_session = started.session.clone();
     app.enqueue_primary_thread_session(started.session, started.turns)
         .await?;
-    app.chat_widget.handle_thread_session(ThreadSessionState {
+    let child = ThreadSessionState {
         approval_policy: AskForApproval::Never,
         permission_profile: PermissionProfile::Disabled,
         ..test_thread_session(ThreadId::new(), app.config.cwd.to_path_buf())
-    });
+    };
+    app.chat_widget.handle_thread_session(child);
     app.toggle_yolo_mode(&mut server).await;
     app.chat_widget.handle_thread_session(primary_session);
     app.refresh_yolo_status();
@@ -183,7 +196,10 @@ async fn read_only_history_preserves_observed_full_access() -> Result<()> {
         vec![crate::bottom_pane::StatusLineItem::Permissions],
         /*use_theme_colors*/ true,
     );
-    assert_eq!(app.chat_widget.status_line_text(), None);
+    assert_ne!(
+        app.chat_widget.status_line_text().as_deref(),
+        Some("Full Access")
+    );
     app.enqueue_primary_thread_session(live_session, live_turns)
         .await?;
     insta::assert_snapshot!(app.chat_widget.status_line_text().unwrap_or_default(), @"Full Access");
@@ -216,11 +232,8 @@ async fn refreshed_and_replayed_session_restores_full_access_status() -> Result<
                 /*is_closed*/ false,
             );
             app.observe_full_access(primary, !enabled);
-            let session = ThreadSessionState {
-                approval_policy: AskForApproval::UnlessTrusted,
-                permission_profile: PermissionProfile::Disabled,
-                ..test_thread_session(thread_id, app.config.cwd.to_path_buf())
-            };
+            let session = confirmed_read_only_session(thread_id, app.config.cwd.to_path_buf());
+            app.bind_thread_view(Some(thread_id));
             let mut snapshot = ThreadEventStore::new(THREAD_EVENT_CHANNEL_CAPACITY).snapshot();
             app.apply_refreshed_snapshot_thread(
                 thread_id,
@@ -252,9 +265,9 @@ async fn refreshed_and_replayed_session_restores_full_access_status() -> Result<
     insta::assert_debug_snapshot!(statuses, @r###"
     [
         "Full Access",
-        "Custom permissions",
+        "Read Only",
         "Full Access",
-        "Custom permissions",
+        "Read Only",
     ]
     "###);
     Ok(())

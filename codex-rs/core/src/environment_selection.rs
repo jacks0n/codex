@@ -1575,11 +1575,12 @@ impl TurnEnvironmentSnapshot {
 
     pub(crate) fn config_origin(&self, environment_id: &str) -> Option<EnvironmentConfigOrigin> {
         self.environments.iter().find_map(|environment| {
-            (environment.selection().environment_id == environment_id).then(|| environment.config_origin())
+            (environment.selection().environment_id == environment_id)
+                .then(|| environment.config_origin())
         })
     }
 
-    /// Returns the primary environment's resolved permissions, or the provided fallback.
+    /// Returns the sole ready environment's resolved permissions, or the fallback.
     pub(crate) fn permission_profile_or_else(
         &self,
         fallback: impl FnOnce() -> PermissionProfile,

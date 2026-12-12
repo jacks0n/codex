@@ -119,10 +119,7 @@ impl crate::tools::registry::ToolExecutor<crate::tools::context::ToolInvocation>
     fn handle<'a>(
         &'a self,
         invocation: crate::tools::context::ToolInvocation,
-    ) -> codex_tools::ToolExecutorFuture<'a>
-    where
-        crate::tools::context::ToolInvocation: 'a,
-    {
+    ) -> codex_tools::ToolExecutorFuture<'a> {
         Box::pin(async move {
             *self.0.lock().unwrap() = Some(invocation.step_context);
             Ok(
@@ -162,7 +159,7 @@ async fn code_mode_cells_restore_permissions_for_nested_tools_after_full_access_
             Arc::new(tokio::sync::Mutex::new(TurnDiffTracker::new())),
             ToolCall {
                 tool_name: handler.tool_name(),
-                call_id: "cell".to_string(),
+                call_id: "cell".into(),
                 payload: ToolPayload::Function {
                     arguments: "{}".to_string(),
                 },
@@ -179,7 +176,7 @@ async fn code_mode_cells_restore_permissions_for_nested_tools_after_full_access_
         retained
             .with_runtime_permissions()
             .environments
-            .primary()
+            .resolve_env(/*target*/ None)
             .expect("environment")
             .permission_profile(),
         &configured

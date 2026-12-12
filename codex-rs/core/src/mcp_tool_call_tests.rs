@@ -3923,7 +3923,10 @@ async fn full_access_mode_skips_mcp_tool_approval_for_all_approval_modes() {
 async fn runtime_full_access_respects_each_mcp_servers_environment_owner() {
     let (_, turn) = make_session_and_context().await;
     let mut environments = turn.initial_environments.clone();
-    let mut owner = environments.primary().expect("primary environment").clone();
+    let mut owner = environments
+        .resolve_env(/*target*/ None)
+        .expect("primary environment")
+        .clone();
     owner.selection.environment_id = "owner".to_string();
     owner.config_origin = EnvironmentConfigOrigin::Owner;
     environments

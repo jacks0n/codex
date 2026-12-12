@@ -478,6 +478,7 @@ impl App {
             };
         }
         thread_links::defer_parent_input(&mut self.thread_views);
+        self.refresh_yolo_status();
         self.refresh_agent_picker();
     }
 }

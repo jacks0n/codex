@@ -895,7 +895,7 @@ async fn full_access_override_is_shared_with_existing_and_future_subagents(
         assert_eq!(
             step.with_runtime_permissions()
                 .environments
-                .primary()
+                .resolve_env(/*target*/ None)
                 .expect("environment")
                 .permission_profile(),
             &PermissionProfile::Disabled
@@ -939,7 +939,7 @@ async fn full_access_override_is_shared_with_existing_and_future_subagents(
         assert_eq!(
             step.with_runtime_permissions()
                 .environments
-                .primary()
+                .resolve_env(/*target*/ None)
                 .expect("environment")
                 .permission_profile(),
             &configured_profile

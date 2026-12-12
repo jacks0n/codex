@@ -4,6 +4,8 @@ use super::App;
 use crate::app_server_session::AppServerSession;
 use crate::app_server_session::AppServerStartedThread;
 use crate::app_server_session::thread_session_state_from_thread_resume_response;
+use crate::backend_id::BackendId;
+use crate::backend_id::ThreadKey;
 use crate::history_cell;
 use codex_app_server_protocol::ClientRequest;
 use codex_app_server_protocol::ThreadResumeParams;
@@ -13,7 +15,14 @@ use std::collections::HashMap;
 
 #[derive(Debug, Default)]
 pub(super) struct YoloMode {
-    full_access: HashMap<ThreadId, bool>,
+    full_access: HashMap<ThreadKey, bool>,
+}
+
+impl YoloMode {
+    pub(super) fn clear_backend(&mut self, backend_id: BackendId) {
+        self.full_access
+            .retain(|key, _| key.backend_id != backend_id);
+    }
 }
 
 impl App {
@@ -22,8 +31,9 @@ impl App {
             tracing::warn!("cannot toggle Full Access before the primary thread is available");
             return;
         };
+        let key = self.thread_view_key(thread_id);
         let (override_enabled, configured_full_access) =
-            if let Some(enabled) = self.yolo_mode.full_access.get(&thread_id).copied() {
+            if let Some(enabled) = self.yolo_mode.full_access.get(&key).copied() {
                 (
                     enabled,
                     self.primary_session_configured.as_ref().map_or_else(
@@ -77,10 +87,10 @@ impl App {
                     session.approval_policy,
                     &session.permission_profile,
                 );
-                if let Some(blank) = self.agents_overview.blank_sessions.get_mut(&thread_id) {
+                if let Some(blank) = self.threads.overview.blank_sessions.get_mut(&thread_id) {
                     blank.session = session.clone();
                 }
-                if let Some(channel) = self.thread_event_channels.get(&thread_id) {
+                if let Some(channel) = self.threads.thread_event_channels.get(&thread_id) {
                     channel.store.lock().await.session = Some(session.clone());
                 }
                 self.primary_session_configured = Some(session);
@@ -119,16 +129,19 @@ impl App {
     }
 
     pub(super) fn observe_full_access(&mut self, thread_id: ThreadId, enabled: bool) {
-        self.yolo_mode.full_access.insert(thread_id, enabled);
+        let key = self.thread_view_key(thread_id);
+        self.yolo_mode.full_access.insert(key, enabled);
         self.refresh_yolo_status();
     }
 
     pub(super) fn refresh_yolo_status(&mut self) {
-        let enabled = self
-            .current_displayed_thread_id()
-            .or(self.primary_thread_id)
-            .is_some_and(|thread_id| self.yolo_mode.full_access.get(&thread_id) == Some(&true))
-            || history_cell::is_yolo_mode(self.chat_widget.config_ref());
+        let key = self.thread_views.current_key().or_else(|| {
+            self.primary_thread_id
+                .map(|thread_id| self.thread_view_key(thread_id))
+        });
+        let enabled = !self.chat_widget.is_read_only_view()
+            && (key.is_some_and(|key| self.yolo_mode.full_access.get(&key) == Some(&true))
+                || history_cell::is_yolo_mode(self.chat_widget.config_ref()));
         self.chat_widget
             .set_yolo_status(enabled.then(|| "YOLO".to_string()));
     }
