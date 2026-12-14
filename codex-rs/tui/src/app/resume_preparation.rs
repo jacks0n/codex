@@ -736,6 +736,7 @@ impl App {
                         blocks_direct_input: thread_blocks_direct_input(&thread),
                         turns: thread.turns,
                         task_tools_available: view.task_tools_available(thread_id),
+                        runtime_full_access: None,
                     };
                     let resume = (
                         started,

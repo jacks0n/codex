@@ -141,20 +141,21 @@ pub(crate) fn decide_approval(
         let model_requires_review = requirements.iter().flatten().any(|requirements| {
             requirements.auto_review_required_for_model(&context.model_info.slug)
         });
-        let require_guardian = options.require_guardian
-            || model_requires_review
+        let managed_requires_guardian = model_requires_review
             || requirements.iter().flatten().any(|requirements| {
                 requirements
                     .approvals_reviewer
                     .can_set(&ApprovalsReviewer::User)
                     .is_err()
             });
+        let require_guardian = options.require_guardian || managed_requires_guardian;
         let has_full_access = context.environments().has_full_access(
-            context.approval_policy,
+            context.approval_policy(),
             &turn.config.permissions.effective_permission_profile(),
         );
         let requires_encrypted_review = require_guardian && context.encrypted_mcp_call.is_some();
-        let full_access = has_full_access && !requires_encrypted_review;
+        let full_access =
+            has_full_access && !managed_requires_guardian && !requires_encrypted_review;
         let attached_reviewer = if full_access {
             None
         } else {
@@ -224,7 +225,7 @@ pub(crate) fn decide_approval(
             thread_store: &session.services.thread_extension_data,
             turn_store: &turn.extension_data,
             category: request.category,
-            approval_policy: context.approval_policy,
+            approval_policy: context.approval_policy(),
             approvals_reviewer: context.approvals_reviewer,
             require_guardian,
             require_synchronous_review,

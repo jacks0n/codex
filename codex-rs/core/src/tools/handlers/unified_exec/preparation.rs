@@ -78,7 +78,7 @@ impl PreparedExecCommand {
             Some("windows") | Some(_) => DangerousCommandPlatform::Windows,
             None => DangerousCommandPlatform::host(),
         };
-        let approval_policy = step.settings.approval_policy();
+        let approval_policy = step.approval_policy();
         let profile = environment.permission_profile();
         let sandbox_permissions = self.permissions.sandbox_permissions;
         let requirement = session
@@ -183,7 +183,7 @@ impl<'a> ParsedExecCommand<'a> {
                     turn_environment.config().windows_sandbox_level,
                 ),
                 step.turn
-                    .network_for(turn_environment.permission_profile())
+                    .network_for_environment(turn_environment)
                     .is_some(),
             ) != SandboxType::None;
         // `to_abs_path()` alone cannot identify foreign drive paths: `file:///C:/repo` is
@@ -301,7 +301,7 @@ impl<'a> ParsedExecCommand<'a> {
 
         // Sticky turn permissions have already been approved, so they should
         // continue through the normal exec approval flow for the command.
-        let approval_policy = step.settings.approval_policy();
+        let approval_policy = step.approval_policy();
         if permissions.sandbox_permissions.requests_sandbox_override()
             && !permissions.permissions_preapproved
             && prompt_is_rejected_by_policy(approval_policy, /*prompt_is_rule*/ false).is_some()

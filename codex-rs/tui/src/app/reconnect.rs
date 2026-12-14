@@ -589,6 +589,7 @@ impl App {
             self.cancel_agents_overview_refresh(owner);
         }
         let reconnecting = app_server.backend_id();
+        self.yolo_mode.clear_backend(reconnecting);
         self.threads.forget_parked_stores(reconnecting);
         let registry = &self.backend_registry;
         self.threads
@@ -703,6 +704,7 @@ impl App {
         }
         if let Some(mut started) = thread {
             let id = started.session.thread_id;
+            self.observe_started_thread_full_access(&started);
             if pending_displayed_profile.is_none()
                 && let Some(channel) = self.threads.thread_event_channels.get(&id)
                 && let Some(cached) = channel.store.lock().await.session.as_ref()
@@ -842,7 +844,7 @@ impl App {
         }
         self.chat_widget.forget_inherited_quota_provider();
         self.chat_widget.statusline_disconnected = false;
-        self.chat_widget.refresh_status_line();
+        self.refresh_status_line();
         self.chat_widget.update_account_state(
             bootstrap.status_account_display,
             bootstrap.plan_type,

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 
+use crate::config::PermissionProfileSnapshot;
 use async_channel::Receiver;
 use async_channel::Sender;
 use codex_environment_id::EnvironmentIdPair;
@@ -1332,6 +1333,19 @@ impl TurnEnvironmentState {
         }
     }
 
+    fn config_origin(&self) -> EnvironmentConfigOrigin {
+        match self {
+            Self::Ready(environment) => environment.config_origin,
+            Self::Starting(environment) => environment.config_origin,
+            Self::Failed { selection, .. }
+                if matches!(selection.config, EnvironmentConfigState::FromThread) =>
+            {
+                EnvironmentConfigOrigin::Thread
+            }
+            Self::Failed { .. } => EnvironmentConfigOrigin::Owner,
+        }
+    }
+
     fn from_resolution(
         starting: StartingTurnEnvironment,
         resolved: Option<TurnEnvironmentResult>,
@@ -1417,6 +1431,26 @@ impl TurnEnvironmentSnapshot {
                 .iter()
                 .map(|environment| &environment.selection().selected_capability_roots),
         )
+    }
+
+    /// Applies a runtime Full Access profile to thread-owned ready environments.
+    pub(crate) fn with_full_access(mut self) -> Self {
+        for environment in &mut self.environments {
+            if let TurnEnvironmentState::Ready(environment) = environment
+                && environment.config_origin == EnvironmentConfigOrigin::Thread
+            {
+                let EnvironmentConfigState::Ready(config) = &mut environment.selection.config
+                else {
+                    unreachable!("ready turn environments always carry resolved configuration")
+                };
+                config.permission_profile = PermissionProfileSnapshot::legacy(
+                    crate::runtime_permissions::full_access_profile(
+                        config.permission_profile.permission_profile(),
+                    ),
+                );
+            }
+        }
+        self
     }
 
     pub(crate) fn has_full_access(
@@ -1532,6 +1566,21 @@ impl TurnEnvironmentSnapshot {
         }
     }
 
+    pub(crate) fn primary_config_origin(&self) -> Option<EnvironmentConfigOrigin> {
+        match self.environments.as_slice() {
+            [only] => Some(only.config_origin()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn config_origin(&self, environment_id: &str) -> Option<EnvironmentConfigOrigin> {
+        self.environments.iter().find_map(|environment| {
+            (environment.selection().environment_id == environment_id)
+                .then(|| environment.config_origin())
+        })
+    }
+
+    /// Returns the sole ready environment's resolved permissions, or the fallback.
     pub(crate) fn permission_profile_or_else(
         &self,
         fallback: impl FnOnce() -> PermissionProfile,

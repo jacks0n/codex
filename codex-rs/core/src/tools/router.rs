@@ -456,6 +456,24 @@ impl ToolRouter {
             ..
         } = call;
 
+        // Resolve runtime permissions at dispatch so a live Full Access toggle also affects tool
+        // calls sampled before the toggle changed.
+        // Cells and MCP callbacks retain configured snapshots and project permissions at their boundaries.
+        let step_context = if crate::tools::code_mode::is_exec_tool_name(&tool_name)
+            || self
+                .registry
+                .tool(&tool_name)
+                .is_some_and(|tool| tool.mcp_tool_info().is_some())
+            || !step_context
+                .turn
+                .runtime_full_access
+                .load(std::sync::atomic::Ordering::Acquire)
+        {
+            step_context
+        } else {
+            Arc::new(step_context.with_runtime_permissions())
+        };
+
         // Only async messages require this dispatch restriction; other tools'
         // exposure remains advertisement policy.
         if self.tool_mode == ToolMode::CodeModeOnly
